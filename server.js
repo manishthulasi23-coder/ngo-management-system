@@ -1,21 +1,24 @@
 const express = require("express");
 const mongoose = require("mongoose");
 const cors = require("cors");
+const path = require("path");
 require("dotenv").config();
 
-// Import model files from the root folder
-const Donor = require("./donor");
-const Volunteer = require("./volunteer");
-const Campaign = require("./campaign");
+const Donor = require("./models/Donor");
+const Volunteer = require("./models/Volunteer");
+const Campaign = require("./models/Campaign");
 
 const app = express();
 
 app.use(cors());
 app.use(express.json());
 
-// HOME ROUTE
+// FRONTEND STATIC FILES
+app.use(express.static(__dirname));
+
+// HOME ROUTE - FRONTEND
 app.get("/", (req, res) => {
-    res.send("NGO Management Backend is Running!");
+    res.sendFile(path.join(__dirname, "index.html"));
 });
 
 // DONOR API
@@ -171,20 +174,15 @@ app.delete("/api/campaigns/:id", async (req, res) => {
 // START SERVER
 const PORT = process.env.PORT || 5001;
 
-if (!process.env.MONGODB_URI) {
-    console.error("MONGODB_URI is missing in environment variables.");
-    process.exit(1);
-}
-
 mongoose.connect(process.env.MONGODB_URI)
     .then(() => {
         console.log("MongoDB Connected Successfully!");
 
-        app.listen(PORT, () => {
+        app.listen(PORT, "0.0.0.0", () => {
             console.log(`Server running on port ${PORT}`);
+            console.log("Frontend and Backend are ready!");
         });
     })
     .catch(err => {
         console.error("MongoDB Connection Error:", err.message);
-        process.exit(1);
     });
