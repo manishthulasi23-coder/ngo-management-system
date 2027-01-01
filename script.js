@@ -1,4 +1,4 @@
-const API = "http://localhost:5001/api";
+const API = "/api";
 
 let donors = [];
 let volunteers = [];
@@ -10,59 +10,72 @@ function money(amount) {
     return "₹" + Number(amount || 0).toLocaleString("en-IN");
 }
 
-// API CONNECTION
+// API REQUEST
 async function apiRequest(endpoint, options = {}) {
-    try {
-        const response = await fetch(`${API}${endpoint}`, {
-            ...options,
-            headers: {
-                "Content-Type": "application/json",
-                ...options.headers
-            }
-        });
-
-        const data = await response.json();
-
-        if (!response.ok) {
-            throw new Error(data.message || "API request failed");
+    const response = await fetch(`${API}${endpoint}`, {
+        ...options,
+        headers: {
+            "Content-Type": "application/json",
+            ...options.headers
         }
+    });
 
-        return data;
+    const text = await response.text();
 
-    } catch (error) {
-        console.error("API Error:", error);
-        throw error;
+    let data;
+
+    try {
+        data = text ? JSON.parse(text) : {};
+    } catch {
+        throw new Error("Invalid server response. Check API URL.");
     }
+
+    if (!response.ok) {
+        throw new Error(data.message || `HTTP Error ${response.status}`);
+    }
+
+    return data;
 }
 
-// TABLE CELL
+// TABLE HELPERS
 function addCell(row, value) {
     const td = document.createElement("td");
     td.textContent = value ?? "";
     row.appendChild(td);
 }
 
-// ACTION BUTTONS
-function addActions(row, editFunction, deleteFunction) {
+function addActions(row, editFn, deleteFn) {
     const td = document.createElement("td");
 
     const edit = document.createElement("button");
     edit.textContent = "Edit";
     edit.type = "button";
-    edit.onclick = editFunction;
+    edit.onclick = editFn;
 
     const del = document.createElement("button");
     del.textContent = "Delete";
     del.type = "button";
-    del.onclick = deleteFunction;
+    del.onclick = deleteFn;
 
     td.append(edit, del);
     row.appendChild(td);
 }
 
-// ==============================
-// DONORS
-// ==============================
+function showError(list, columns, error) {
+    list.innerHTML = "";
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+
+    cell.colSpan = columns;
+    cell.textContent = error.message;
+
+    row.appendChild(cell);
+    list.appendChild(row);
+
+    console.error(error);
+}
+
+// ================= DONORS =================
 
 async function displayDonors() {
     const list = $("donorList");
@@ -74,12 +87,10 @@ async function displayDonors() {
 
         list.innerHTML = "";
 
-        const filtered = donors.filter(d => {
-            return (
-                String(d.name || "").toLowerCase().includes(search) ||
-                String(d.email || "").toLowerCase().includes(search)
-            );
-        });
+        const filtered = donors.filter(d =>
+            String(d.name || "").toLowerCase().includes(search) ||
+            String(d.email || "").toLowerCase().includes(search)
+        );
 
         filtered.forEach(d => {
             const row = document.createElement("tr");
@@ -97,7 +108,7 @@ async function displayDonors() {
             list.appendChild(row);
         });
 
-        if (filtered.length === 0) {
+        if (!filtered.length) {
             list.innerHTML =
                 '<tr><td colspan="4">No donors found!</td></tr>';
         }
@@ -105,64 +116,50 @@ async function displayDonors() {
         $("totalDonors").textContent = donors.length;
 
         $("totalDonations").textContent = money(
-            donors.reduce(
-                (sum, d) => sum + Number(d.amount || 0), 0
-            )
+            donors.reduce((sum, d) =>
+                sum + Number(d.amount || 0), 0)
         );
 
-        return true;
-
     } catch (error) {
-        list.innerHTML =
-            '<tr><td colspan="4">Unable to load donors. Check backend.</td></tr>';
-        console.error("Donor loading error:", error);
-        return false;
+        showError(list, 4, error);
     }
 }
 
-// ADD DONOR
 $("donorForm").addEventListener("submit", async function(e) {
     e.preventDefault();
-
-    const name = $("donorName").value.trim();
-    const email = $("donorEmail").value.trim();
-    const amount = Number($("donationAmount").value);
-
-    if (!name || !email || !Number.isFinite(amount) || amount < 1) {
-        alert("Please enter valid donor details!");
-        return;
-    }
 
     const button = this.querySelector('button[type="submit"]');
     button.disabled = true;
 
+    const data = {
+        name: $("donorName").value.trim(),
+        email: $("donorEmail").value.trim(),
+        amount: Number($("donationAmount").value)
+    };
+
     try {
-        const result = await apiRequest("/donors", {
+        if (!data.name || !data.email ||
+            !Number.isFinite(data.amount) || data.amount < 1) {
+            throw new Error("Enter valid donor details!");
+        }
+
+        await apiRequest("/donors", {
             method: "POST",
-            body: JSON.stringify({
-                name,
-                email,
-                amount
-            })
+            body: JSON.stringify(data)
         });
 
-        // Clear only after successful database save
         this.reset();
-
         await displayDonors();
 
         alert("Donor added successfully!");
 
-        console.log("Saved donor:", result);
-
     } catch (error) {
-        alert("Donor add failed: " + error.message);
+        alert(error.message);
     } finally {
         button.disabled = false;
     }
 });
 
-// EDIT DONOR
 async function editDonor(d) {
     const name = prompt("Donor name:", d.name);
     if (name === null || !name.trim()) return;
@@ -173,7 +170,7 @@ async function editDonor(d) {
     const amount = Number(prompt("Donation amount:", d.amount));
 
     if (!Number.isFinite(amount) || amount < 1) {
-        alert("Invalid donation amount!");
+        alert("Invalid amount!");
         return;
     }
 
@@ -188,16 +185,15 @@ async function editDonor(d) {
         });
 
         await displayDonors();
-        alert("Donor updated successfully!");
+        alert("Donor updated!");
 
     } catch (error) {
         alert(error.message);
     }
 }
 
-// DELETE DONOR
 async function deleteDonor(id) {
-    if (!confirm("Are you sure you want to delete this donor?")) return;
+    if (!confirm("Delete this donor?")) return;
 
     try {
         await apiRequest(`/donors/${id}`, {
@@ -205,7 +201,7 @@ async function deleteDonor(id) {
         });
 
         await displayDonors();
-        alert("Donor deleted successfully!");
+        alert("Donor deleted!");
 
     } catch (error) {
         alert(error.message);
@@ -214,10 +210,7 @@ async function deleteDonor(id) {
 
 $("searchInput").addEventListener("input", displayDonors);
 
-
-// ==============================
-// VOLUNTEERS
-// ==============================
+// ================= VOLUNTEERS =================
 
 async function displayVolunteers() {
     const list = $("volunteerList");
@@ -231,17 +224,13 @@ async function displayVolunteers() {
         list.innerHTML = "";
 
         const filtered = volunteers.filter(v => {
-            const matchesSearch = [
-                v.name,
-                v.email,
-                v.phone,
-                v.bloodGroup
+            const matches = [
+                v.name, v.email, v.phone, v.bloodGroup
             ].some(value =>
                 String(value || "").toLowerCase().includes(search)
             );
 
-            return matchesSearch &&
-                (!group || v.bloodGroup === group);
+            return matches && (!group || v.bloodGroup === group);
         });
 
         filtered.forEach(v => {
@@ -261,26 +250,23 @@ async function displayVolunteers() {
             list.appendChild(row);
         });
 
-        if (filtered.length === 0) {
+        if (!filtered.length) {
             list.innerHTML =
                 '<tr><td colspan="5">No volunteers found!</td></tr>';
         }
 
         $("totalVolunteers").textContent = volunteers.length;
 
-        return true;
-
     } catch (error) {
-        list.innerHTML =
-            '<tr><td colspan="5">Unable to load volunteers!</td></tr>';
-        console.error(error);
-        return false;
+        showError(list, 5, error);
     }
 }
 
-// ADD VOLUNTEER
 $("volunteerForm").addEventListener("submit", async function(e) {
     e.preventDefault();
+
+    const button = this.querySelector('button[type="submit"]');
+    button.disabled = true;
 
     const data = {
         name: $("volunteerName").value.trim(),
@@ -289,29 +275,29 @@ $("volunteerForm").addEventListener("submit", async function(e) {
         bloodGroup: $("volunteerBloodGroup").value
     };
 
-    if (!data.name || !data.email || !data.phone || !data.bloodGroup) {
-        alert("Please fill all volunteer details!");
-        return;
-    }
-
     try {
+        if (!data.name || !data.email ||
+            !data.phone || !data.bloodGroup) {
+            throw new Error("Fill all volunteer details!");
+        }
+
         await apiRequest("/volunteers", {
             method: "POST",
             body: JSON.stringify(data)
         });
 
         this.reset();
-
         await displayVolunteers();
 
         alert("Volunteer added successfully!");
 
     } catch (error) {
-        alert("Volunteer add failed: " + error.message);
+        alert(error.message);
+    } finally {
+        button.disabled = false;
     }
 });
 
-// EDIT VOLUNTEER
 async function editVolunteer(v) {
     const name = prompt("Volunteer name:", v.name);
     if (name === null || !name.trim()) return;
@@ -323,18 +309,18 @@ async function editVolunteer(v) {
     if (phone === null || !phone.trim()) return;
 
     const bloodGroup = prompt(
-        "Blood Group (A+, A-, B+, B-, AB+, AB-, O+, O-):",
-        v.bloodGroup
+        "Blood Group:", v.bloodGroup
     );
 
     if (bloodGroup === null) return;
 
     const validGroups = [
-        "A+", "A-", "B+", "B-",
-        "AB+", "AB-", "O+", "O-"
+        "A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"
     ];
 
-    if (!validGroups.includes(bloodGroup.trim().toUpperCase())) {
+    const group = bloodGroup.trim().toUpperCase();
+
+    if (!validGroups.includes(group)) {
         alert("Invalid blood group!");
         return;
     }
@@ -346,19 +332,18 @@ async function editVolunteer(v) {
                 name: name.trim(),
                 email: email.trim(),
                 phone: phone.trim(),
-                bloodGroup: bloodGroup.trim().toUpperCase()
+                bloodGroup: group
             })
         });
 
         await displayVolunteers();
-        alert("Volunteer updated successfully!");
+        alert("Volunteer updated!");
 
     } catch (error) {
         alert(error.message);
     }
 }
 
-// DELETE VOLUNTEER
 async function deleteVolunteer(id) {
     if (!confirm("Delete this volunteer?")) return;
 
@@ -368,7 +353,7 @@ async function deleteVolunteer(id) {
         });
 
         await displayVolunteers();
-        alert("Volunteer deleted successfully!");
+        alert("Volunteer deleted!");
 
     } catch (error) {
         alert(error.message);
@@ -378,10 +363,7 @@ async function deleteVolunteer(id) {
 $("volunteerSearch").addEventListener("input", displayVolunteers);
 $("bloodGroupFilter").addEventListener("change", displayVolunteers);
 
-
-// ==============================
-// CAMPAIGNS
-// ==============================
+// ================= CAMPAIGNS =================
 
 async function displayCampaigns() {
     const list = $("campaignList");
@@ -395,22 +377,20 @@ async function displayCampaigns() {
         list.innerHTML = "";
 
         const filtered = campaigns.filter(c => {
-            const matchesSearch =
+            const matches =
                 String(c.name || "").toLowerCase().includes(search) ||
                 String(c.description || "").toLowerCase().includes(search);
 
-            return matchesSearch &&
-                (!status || c.status === status);
+            return matches && (!status || c.status === status);
         });
 
         filtered.forEach(c => {
             const row = document.createElement("tr");
 
             const progress = Number(c.target) > 0
-                ? Math.min(
-                    100,
-                    Math.round(Number(c.collected) / Number(c.target) * 100)
-                )
+                ? Math.min(100, Math.round(
+                    Number(c.collected) / Number(c.target) * 100
+                ))
                 : 0;
 
             addCell(row, c.name);
@@ -430,7 +410,7 @@ async function displayCampaigns() {
             list.appendChild(row);
         });
 
-        if (filtered.length === 0) {
+        if (!filtered.length) {
             list.innerHTML =
                 '<tr><td colspan="8">No campaigns found!</td></tr>';
         }
@@ -438,38 +418,23 @@ async function displayCampaigns() {
         $("totalCampaigns").textContent = campaigns.length;
 
         $("campaignCollection").textContent = money(
-            campaigns.reduce(
-                (sum, c) => sum + Number(c.collected || 0), 0
-            )
+            campaigns.reduce((sum, c) =>
+                sum + Number(c.collected || 0), 0)
         );
 
-        return true;
-
     } catch (error) {
-        list.innerHTML =
-            '<tr><td colspan="8">Unable to load campaigns!</td></tr>';
-        console.error(error);
-        return false;
+        showError(list, 8, error);
     }
 }
 
-// ADD CAMPAIGN
 $("campaignForm").addEventListener("submit", async function(e) {
     e.preventDefault();
 
+    const button = this.querySelector('button[type="submit"]');
+    button.disabled = true;
+
     const target = Number($("targetAmount").value);
     const collected = Number($("collectedAmount").value);
-
-    if (
-        !Number.isFinite(target) ||
-        !Number.isFinite(collected) ||
-        target < 1 ||
-        collected < 0 ||
-        collected > target
-    ) {
-        alert("Please enter valid campaign amounts!");
-        return;
-    }
 
     const data = {
         name: $("campaignName").value.trim(),
@@ -480,17 +445,15 @@ $("campaignForm").addEventListener("submit", async function(e) {
         status: $("campaignStatus").value
     };
 
-    if (
-        !data.name ||
-        !data.description ||
-        !data.date ||
-        !data.status
-    ) {
-        alert("Please fill all campaign details!");
-        return;
-    }
-
     try {
+        if (!data.name || !data.description ||
+            !data.date || !data.status ||
+            !Number.isFinite(target) ||
+            !Number.isFinite(collected) ||
+            target < 1 || collected < 0 || collected > target) {
+            throw new Error("Enter valid campaign details!");
+        }
+
         await apiRequest("/campaigns", {
             method: "POST",
             body: JSON.stringify(data)
@@ -500,15 +463,15 @@ $("campaignForm").addEventListener("submit", async function(e) {
         $("collectedAmount").value = 0;
 
         await displayCampaigns();
-
         alert("Campaign added successfully!");
 
     } catch (error) {
-        alert("Campaign add failed: " + error.message);
+        alert(error.message);
+    } finally {
+        button.disabled = false;
     }
 });
 
-// EDIT CAMPAIGN
 async function editCampaign(c) {
     const name = prompt("Campaign name:", c.name);
     if (name === null || !name.trim()) return;
@@ -520,24 +483,18 @@ async function editCampaign(c) {
     const collected = Number(prompt("Collected amount:", c.collected));
 
     const date = prompt(
-        "Date (YYYY-MM-DD):",
-        String(c.date).slice(0, 10)
+        "Date (YYYY-MM-DD):", String(c.date).slice(0, 10)
     );
 
     const status = prompt(
-        "Status (Upcoming, Active, Completed):",
-        c.status
+        "Status (Upcoming, Active, Completed):", c.status
     );
 
-    if (
-        !Number.isFinite(target) ||
+    if (!Number.isFinite(target) ||
         !Number.isFinite(collected) ||
-        target < 1 ||
-        collected < 0 ||
-        collected > target ||
+        target < 1 || collected < 0 || collected > target ||
         !date ||
-        !["Upcoming", "Active", "Completed"].includes(status)
-    ) {
+        !["Upcoming", "Active", "Completed"].includes(status)) {
         alert("Invalid campaign details!");
         return;
     }
@@ -556,14 +513,13 @@ async function editCampaign(c) {
         });
 
         await displayCampaigns();
-        alert("Campaign updated successfully!");
+        alert("Campaign updated!");
 
     } catch (error) {
         alert(error.message);
     }
 }
 
-// DELETE CAMPAIGN
 async function deleteCampaign(id) {
     if (!confirm("Delete this campaign?")) return;
 
@@ -573,7 +529,7 @@ async function deleteCampaign(id) {
         });
 
         await displayCampaigns();
-        alert("Campaign deleted successfully!");
+        alert("Campaign deleted!");
 
     } catch (error) {
         alert(error.message);
@@ -583,10 +539,7 @@ async function deleteCampaign(id) {
 $("campaignSearch").addEventListener("input", displayCampaigns);
 $("campaignStatusFilter").addEventListener("change", displayCampaigns);
 
-
-// ==============================
-// INITIAL LOAD
-// ==============================
+// ================= INITIAL LOAD =================
 
 async function loadDashboard() {
     await Promise.all([
@@ -595,7 +548,7 @@ async function loadDashboard() {
         displayCampaigns()
     ]);
 
-    console.log("NGO Dashboard loaded successfully!");
+    console.log("NGO Dashboard loaded!");
 }
 
 loadDashboard();
