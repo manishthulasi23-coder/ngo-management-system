@@ -1,12 +1,18 @@
 {
   "name": "p24-donor-management",
   "version": "1.0.0",
-  "description": "",
-  "main": "script.js",
+  "description": "P24 Donor Management - NGO and Social Impact CRM",
+  "main": "server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node server.js",
+    "dev": "node server.js"
   },
-  "keywords": [],
+  "keywords": [
+    "ngo",
+    "donor-management",
+    "volunteer",
+    "campaign"
+  ],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
