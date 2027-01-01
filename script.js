@@ -1,4 +1,4 @@
-const API = "http://localhost:5001/api";
+const API = "https://ngo-management-system-64u1.onrender.com/api";
 
 let donors = [];
 let volunteers = [];
