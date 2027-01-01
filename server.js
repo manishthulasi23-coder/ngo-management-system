@@ -4,26 +4,23 @@ const mongoose = require("mongoose");
 const path = require("path");
 require("dotenv").config();
 
+const Donor = require("./models/donor");
+const Volunteer = require("./models/volunteer");
+const Campaign = require("./models/campaign");
+
 const app = express();
 const PORT = process.env.PORT || 5001;
 
-// Middleware
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
-
-// Frontend files
 app.use(express.static(__dirname));
 
 // MongoDB connection
 mongoose.connect(process.env.MONGO_URI)
-    .then(() => {
-        console.log("MongoDB Connected Successfully!");
-    })
-    .catch((error) => {
-        console.error("MongoDB Connection Error:", error.message);
-    });
+    .then(() => console.log("MongoDB Connected Successfully!"))
+    .catch(err => console.error("MongoDB Error:", err.message));
 
-// API route
+// API status
 app.get("/api", (req, res) => {
     res.json({
         success: true,
@@ -31,12 +28,134 @@ app.get("/api", (req, res) => {
     });
 });
 
-// Frontend home page
+// DONOR APIs
+app.get("/api/donors", async (req, res) => {
+    try {
+        res.json(await Donor.find().sort({ createdAt: -1 }));
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+});
+
+app.post("/api/donors", async (req, res) => {
+    try {
+        const donor = await Donor.create(req.body);
+        res.status(201).json(donor);
+    } catch (err) {
+        res.status(400).json({ message: err.message });
+    }
+});
+
+app.put("/api/donors/:id", async (req, res) => {
+    try {
+        const donor = await Donor.findByIdAndUpdate(
+            req.params.id, req.body,
+            { new: true, runValidators: true }
+        );
+        if (!donor) return res.status(404).json({ message: "Donor not found" });
+        res.json(donor);
+    } catch (err) {
+        res.status(400).json({ message: err.message });
+    }
+});
+
+app.delete("/api/donors/:id", async (req, res) => {
+    try {
+        const donor = await Donor.findByIdAndDelete(req.params.id);
+        if (!donor) return res.status(404).json({ message: "Donor not found" });
+        res.json({ success: true });
+    } catch (err) {
+        res.status(400).json({ message: err.message });
+    }
+});
+
+// VOLUNTEER APIs
+app.get("/api/volunteers", async (req, res) => {
+    try {
+        res.json(await Volunteer.find().sort({ createdAt: -1 }));
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+});
+
+app.post("/api/volunteers", async (req, res) => {
+    try {
+        const volunteer = await Volunteer.create(req.body);
+        res.status(201).json(volunteer);
+    } catch (err) {
+        res.status(400).json({ message: err.message });
+    }
+});
+
+app.put("/api/volunteers/:id", async (req, res) => {
+    try {
+        const volunteer = await Volunteer.findByIdAndUpdate(
+            req.params.id, req.body,
+            { new: true, runValidators: true }
+        );
+        if (!volunteer) return res.status(404).json({ message: "Volunteer not found" });
+        res.json(volunteer);
+    } catch (err) {
+        res.status(400).json({ message: err.message });
+    }
+});
+
+app.delete("/api/volunteers/:id", async (req, res) => {
+    try {
+        const volunteer = await Volunteer.findByIdAndDelete(req.params.id);
+        if (!volunteer) return res.status(404).json({ message: "Volunteer not found" });
+        res.json({ success: true });
+    } catch (err) {
+        res.status(400).json({ message: err.message });
+    }
+});
+
+// CAMPAIGN APIs
+app.get("/api/campaigns", async (req, res) => {
+    try {
+        res.json(await Campaign.find().sort({ createdAt: -1 }));
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+});
+
+app.post("/api/campaigns", async (req, res) => {
+    try {
+        const campaign = await Campaign.create(req.body);
+        res.status(201).json(campaign);
+    } catch (err) {
+        res.status(400).json({ message: err.message });
+    }
+});
+
+app.put("/api/campaigns/:id", async (req, res) => {
+    try {
+        const campaign = await Campaign.findByIdAndUpdate(
+            req.params.id, req.body,
+            { new: true, runValidators: true }
+        );
+        if (!campaign) return res.status(404).json({ message: "Campaign not found" });
+        res.json(campaign);
+    } catch (err) {
+        res.status(400).json({ message: err.message });
+    }
+});
+
+app.delete("/api/campaigns/:id", async (req, res) => {
+    try {
+        const campaign = await Campaign.findByIdAndDelete(req.params.id);
+        if (!campaign) return res.status(404).json({ message: "Campaign not found" });
+        res.json({ success: true });
+    } catch (err) {
+        res.status(400).json({ message: err.message });
+    }
+});
+
+// Home page
 app.get("/", (req, res) => {
     res.sendFile(path.join(__dirname, "index.html"));
 });
 
-// Start server
 app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
 });
